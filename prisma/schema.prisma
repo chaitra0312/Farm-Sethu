@@ -1,0 +1,154 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+enum Role {
+  ADMIN
+  FARMER
+  AGENT
+  CUSTOMER
+}
+
+enum Unit {
+  KG
+  GRAM
+  PIECE
+  BUNDLE
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  READY_FOR_PICKUP
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  COD
+  ONLINE
+}
+
+model User {
+  id              String   @id @default(cuid())
+  name            String
+  email           String   @unique
+  phone           String   @unique
+  password        String   // Secured hash in real app, plain/mock for demo if needed
+  role            Role     @default(CUSTOMER)
+  
+  // Location
+  address         String?
+  village         String?
+  district        String?
+  state           String?
+  pincode         String?
+  
+  // Farmer Specific
+  farmName        String?
+  landSurveyNumber String?
+  aadhaarNumber   String?  @unique // unique to prevent duplicates
+  isOrganic       Boolean  @default(false)
+  trustScore      Float    @default(5.0)
+  walletBalance   Float    @default(0.0)
+  fertilizerCredits Float  @default(0.0)
+  
+  // Relations
+  products        Product[] @relation("FarmerProducts")
+  agentProducts   Product[] @relation("AgentUploadedProducts") // For agents uploading for farmers
+  orders          Order[]
+  receivedReviews Review[]  @relation("FarmerReviews")
+  givenReviews    Review[]  @relation("CustomerReviews")
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  category    String   // Fruit, Vegetable, Grain
+  unit        Unit     @default(KG)
+  price       Float
+  quantity    Float    // Available stock
+  
+  harvestDate DateTime // For freshness
+  
+  images      String?  // JSON string or URL
+  
+  // Relations
+  farmer      User     @relation("FarmerProducts", fields: [farmerId], references: [id])
+  farmerId    String
+  
+  uploadedBy  User?    @relation("AgentUploadedProducts", fields: [uploadedById], references: [id])
+  uploadedById String? // If agent uploaded it
+  
+  orderItems  OrderItem[]
+  
+  isSold      Boolean  @default(false)
+  isWaste     Boolean  @default(false) // If converted to fertilizer
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Order {
+  id          String      @id @default(cuid())
+  customer    User        @relation(fields: [customerId], references: [id])
+  customerId  String
+  
+  totalAmount Float
+  status      OrderStatus @default(PENDING)
+  paymentMethod PaymentMethod @default(COD)
+  paymentStatus String    @default("PENDING") // PAID, PENDING
+  
+  items       OrderItem[]
+  
+  // Delivery Info
+  deliveryAddress String?
+  
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  order     Order   @relation(fields: [orderId], references: [id])
+  orderId   String
+  
+  product   Product @relation(fields: [productId], references: [id])
+  productId String
+  
+  quantity  Float
+  price     Float   // Price at time of order
+}
+
+model WasteLog {
+  id        String   @id @default(cuid())
+  farmerId  String
+  weightKg  Float
+  creditEarned Float
+  
+  createdAt DateTime @default(now())
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  rating    Int      // 1-5
+  comment   String?
+  
+  farmer    User     @relation("FarmerReviews", fields: [farmerId], references: [id])
+  farmerId  String
+  
+  customer  User     @relation("CustomerReviews", fields: [customerId], references: [id])
+  customerId String
+  
+  createdAt DateTime @default(now())
+}
